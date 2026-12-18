@@ -1,14 +1,35 @@
 [
   {
-    "name": "serve",
-    "description": "Serve this folder over HTTP on :8000",
-    "program": "python3",
-    "args": ["-m", "http.server", "8000"]
+    "name": "files",
+    "description": "List files in the current directory",
+    "program": "ls",
+    "args": ["-la"]
+  },
+  {
+    "name": "disk",
+    "description": "Show disk usage",
+    "program": "df",
+    "args": ["-h"]
+  },
+  {
+    "name": "procs",
+    "description": "Interactive process viewer",
+    "program": "top"
+  },
+  {
+    "name": "git",
+    "description": "Show git status",
+    "program": "git",
+    "args": ["status", "-sb"]
+  },
+  {
+    "name": "edit",
+    "description": "Open vi",
+    "program": "vi"
   },
   {
     "name": "date",
-    "description": "Override the built-in date option (UTC)",
-    "program": "date",
-    "args": ["-u"]
+    "description": "Print the current date and time",
+    "program": "date"
   }
 ]

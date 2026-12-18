@@ -1,5 +1,7 @@
 // launcher: a small CLI where each option runs a different program.
 //
+// Options are read from options.json (no options are built in).
+//
 // Usage:
 //
 //	launcher                    interactive menu
@@ -7,8 +9,11 @@
 //	launcher run <name> [args]  run one option (extra args are appended)
 //	launcher <name> [args]      shortcut for "run"
 //
-// Options are built in, and can be extended or overridden with a JSON file
-// (see README.md) passed via -config or the LAUNCHER_CONFIG env var.
+// The options file is looked up in this order:
+//  1. the -config flag
+//  2. the LAUNCHER_CONFIG environment variable
+//  3. ./options.json
+//  4. options.json next to the launcher executable
 package main
 
 import (
@@ -19,10 +24,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 )
+
+const configFile = "options.json"
 
 // Option is one menu entry: a name, a description, and the program to run.
 type Option struct {
@@ -32,44 +40,48 @@ type Option struct {
 	Args        []string `json:"args"`
 }
 
-func defaultOptions() []Option {
-	editor := os.Getenv("EDITOR")
-	if editor == "" {
-		editor = "vi"
+// findConfig returns the path of the options file to use.
+func findConfig(flagPath string) (string, error) {
+	if flagPath != "" {
+		return flagPath, nil
 	}
-	return []Option{
-		{Name: "files", Description: "List files in the current directory", Program: "ls", Args: []string{"-la"}},
-		{Name: "disk", Description: "Show disk usage", Program: "df", Args: []string{"-h"}},
-		{Name: "procs", Description: "Interactive process viewer", Program: "top"},
-		{Name: "git", Description: "Show git status", Program: "git", Args: []string{"status", "-sb"}},
-		{Name: "edit", Description: "Open your $EDITOR", Program: editor},
-		{Name: "date", Description: "Print the current date and time", Program: "date"},
+	if env := os.Getenv("LAUNCHER_CONFIG"); env != "" {
+		return env, nil
 	}
+	candidates := []string{configFile}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), configFile))
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			return c, nil
+		}
+	}
+	return "", fmt.Errorf("could not find %s (looked in the current directory and next to the executable); use -config or LAUNCHER_CONFIG", configFile)
 }
 
-func loadConfig(path string, opts []Option) ([]Option, error) {
+// loadOptions reads and validates the options file.
+func loadOptions(path string) ([]Option, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var extra []Option
-	if err := json.Unmarshal(data, &extra); err != nil {
+	var opts []Option
+	if err := json.Unmarshal(data, &opts); err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)
 	}
-	byName := map[string]int{}
-	for i, o := range opts {
-		byName[o.Name] = i
+	if len(opts) == 0 {
+		return nil, fmt.Errorf("%s: no options defined", path)
 	}
-	for _, o := range extra {
+	seen := map[string]bool{}
+	for i, o := range opts {
 		if o.Name == "" || o.Program == "" {
-			return nil, fmt.Errorf("%s: every option needs a name and a program", path)
+			return nil, fmt.Errorf("%s: option #%d needs a name and a program", path, i+1)
 		}
-		if i, ok := byName[o.Name]; ok {
-			opts[i] = o // override a built-in
-		} else {
-			byName[o.Name] = len(opts)
-			opts = append(opts, o)
+		if seen[o.Name] {
+			return nil, fmt.Errorf("%s: duplicate option name %q", path, o.Name)
 		}
+		seen[o.Name] = true
 	}
 	return opts, nil
 }
@@ -149,21 +161,25 @@ func usage() {
   launcher [-config file.json] list            list options
   launcher [-config file.json] run <name> ...  run an option; extra args are passed through
   launcher [-config file.json] <name> ...      shortcut for run
+
+Options come from options.json (current directory, or next to the executable).
 `)
 }
 
 func main() {
-	configPath := flag.String("config", os.Getenv("LAUNCHER_CONFIG"), "path to a JSON file with extra/override options")
+	configPath := flag.String("config", "", "path to the options JSON file (default: ./options.json, or $LAUNCHER_CONFIG)")
 	flag.Usage = usage
 	flag.Parse()
 
-	opts := defaultOptions()
-	if *configPath != "" {
-		var err error
-		if opts, err = loadConfig(*configPath, opts); err != nil {
-			fmt.Fprintf(os.Stderr, "launcher: %v\n", err)
-			os.Exit(2)
-		}
+	path, err := findConfig(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "launcher: %v\n", err)
+		os.Exit(2)
+	}
+	opts, err := loadOptions(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "launcher: %v\n", err)
+		os.Exit(2)
 	}
 
 	args := flag.Args()
