@@ -1,0 +1,14 @@
+[
+  {
+    "name": "serve",
+    "description": "Serve this folder over HTTP on :8000",
+    "program": "python3",
+    "args": ["-m", "http.server", "8000"]
+  },
+  {
+    "name": "date",
+    "description": "Override the built-in date option (UTC)",
+    "program": "date",
+    "args": ["-u"]
+  }
+]
