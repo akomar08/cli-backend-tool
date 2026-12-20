@@ -31,5 +31,10 @@
     "name": "date",
     "description": "Print the current date and time",
     "program": "date"
+  },
+  {
+    "name": "tic-tac-toe",
+    "description": "Print the current date and time",
+    "program": "./tic-tac-toe"
   }
 ]

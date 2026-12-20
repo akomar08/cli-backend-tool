@@ -30,7 +30,7 @@ import (
 	"strings"
 )
 
-const configFile = "options.json"
+const configFile = "../config/options.json"
 
 // Option is one menu entry: a name, a description, and the program to run.
 type Option struct {
